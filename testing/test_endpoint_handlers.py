@@ -557,7 +557,6 @@ class TestAPIHelperEndpoints:
             with pytest.raises(DataValidationError):
                 load_trace('path/to/dir.json')
 
-            
             with pytest.raises(DataValidationError):
                 store.set("example.json", '{"fake_bundle": "lol"}')
             assert len(store.bundles()) == 0

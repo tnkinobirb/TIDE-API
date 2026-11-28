@@ -1,35 +1,124 @@
 # TIDE-API
 
-**An HTTP API for TIDE-Tooling.**
+An HTTP API for TIDE-Tooling that loads TIDE bundles and exposes their recorded execution evidence through FastAPI.
 
-TIDE-API loads TIDE bundles and exposes their recorded execution evidence through FastAPI endpoints.
+Note:
+- TIDE-API is intended for local use. Expose it to external networks at your own risk.
 
-This is intended to be used only as a local service for listing, loading and investigating TIDE traces. If exposing the API to external networks, do so at your own risk.
+## Getting started
 
-## Install
+### 0. Installation and configuration
+
+#### Install TIDE-API
 
 ```bash
 git clone https://github.com/tnkinobirb/TIDE-API.git
 cd TIDE-API
-
 python -m venv .venv
 ```
-Activate the environment:
+
+**Unix (Bash):**
 
 ```bash
-# Windows PowerShell
-. .venv/Scripts/activate
-
-# Linux
-. .venv/bin/activate
+source .venv/bin/activate
 ```
 
-Then install and run:
+**Windows (PowerShell):**
+
+```powershell
+. .venv/Scripts/activate
+```
 
 ```bash
 python -m pip install .
+```
+
+#### Configuring TIDE-API
+
+TIDE-API uses environment variables for configuration. Set them directly in your terminal, or copy `tideapi.env.template` to `tideapi.env` and edit it.
+
+For example, to disable local bundle discovery:
+
+**Unix (Bash):**
+
+```bash
+export TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING=false
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$Env:TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING='false'
+```
+
+Environment variables take precedence over `tideapi.env` when running locally. Restart the application after changing its configuration.
+
+### 1. Persistence
+
+Where should your TIDE bundles be stored?
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `TIDEAPI_STORE_BACKEND` | `sqlite3` | Persistence backend (`sqlite3` or `postgresql`) |
+| `TIDEAPI_SQLITE_DB_PATH` | `TIDE-API/data/bundles.db` | SQLite database path |
+| `TIDEAPI_PSQL_HOST` | `127.0.0.1` | PostgreSQL hostname |
+| `TIDEAPI_PSQL_DB_PASSWORD` | Unset | PostgreSQL application role password |
+
+TIDE-API stores bundles as JSON strings in SQLite by default. Set `TIDEAPI_STORE_BACKEND=postgresql` to use `TIDEPSQLStore`.
+
+PostgreSQL can be provisioned through Docker Compose or an existing instance. Configure the application password in `.env` or your environment.
+
+Note:
+- Since v0.0.3, SQLite defaults to `data/bundles.db`. Move an existing root-level `bundles.db` there to retain its contents.
+- Switching backends does not migrate existing bundles.
+- Existing databases are validated before use.
+- Duplicate bundle registrations are rejected unless replacement is explicitly enabled.
+
+### 2. Bundle loading
+
+Where are your local bundles, and should they be loaded automatically?
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `TIDEAPI_BUNDLE_DIR` | `TIDE-API/bundles` | Directory containing local bundle files |
+| `TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING` | `true` | Include and persist local bundles when loading traces |
+
+Loaded traces remain in memory for the lifetime of the process. When local discovery is disabled, only persisted bundles are loaded.
+
+### 3. Run TIDE-API
+
+#### Run locally
+
+```bash
 fastapi run app.py
 ```
+
+#### Run with Docker
+
+Docker Compose v2.24 or newer is required.
+
+Copy `.env.template` to `.env` and `postgres.env.template` to `postgres.env`. Set the application database password and PostgreSQL admin password in the respective files. Keep these files private.
+
+The default backend is SQLite. To use PostgreSQL, set `TIDEAPI_STORE_BACKEND=postgresql` in your shell or Compose's `.env` file.
+
+```bash
+docker compose up --build
+```
+
+Compose reads `tideapi.env` if present. It overrides the container bundle path, SQLite path and PostgreSQL hostname (`postgres`). Set the backend, local bundle loading and mount overrides in your shell or Compose's `.env` file.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `TIDEAPI_HOST_BUNDLE_DIR` | `./bundles` | Host directory mounted at `/app/bundles` (read-only) |
+| `TIDEAPI_HOST_DATA_DIR` | `./data` | Host directory mounted at `/app/data` |
+
+To start only PostgreSQL for local development:
+
+```bash
+docker compose up -d postgres
+```
+
+#### API documentation
 
 Open the interactive API documentation at:
 
@@ -37,27 +126,9 @@ Open the interactive API documentation at:
 http://127.0.0.1:8000/docs
 ```
 
-## Docker
+### 4. Load and investigate a trace
 
-Copy `.env.template` to `.env` and `postgres.env.template` to `postgres.env`, then set the application database password and PostgreSQL admin password in the respective files before starting a new PostgreSQL instance. Keep these files private.
-
-```bash
-docker compose up --build
-```
-
-The API uses SQLite by default. To use PostgreSQL (`TIDEPSQLStore`), copy `tideapi.env.template` to `tideapi.env` and set `TIDEAPI_STORE_BACKEND=postgresql` before starting the API. Docker Compose supplies the container hostname `postgres`. When running the API on the host, the default PostgreSQL hostname is `127.0.0.1`.
-
-The `tideapi.env` configuration file is optional. Running TIDE-API through Docker requires Docker Compose v2.24 or newer.
-
-To start only PostgreSQL for development:
-
-```bash
-docker compose up -d postgres
-```
-
-## First use
-
-Place a TIDE bundle in the default `bundles/` directory:
+Place a TIDE bundle in the configured bundle directory:
 
 ```text
 TIDE-API/
@@ -65,19 +136,12 @@ TIDE-API/
     └── example.json
 ```
 
-Start TIDE-API:
-
-```bash
-fastapi run app.py
-```
-
 On startup, TIDE-API:
 
 1. Creates or validates the SQLite store, or connects to and validates the provisioned PostgreSQL store.
-2. Loads bundles already persisted in the database.
-3. Discovers valid local bundles when local loading is enabled.
-4. Persists discovered bundles as JSON strings.
-5. Loads the bundles as TIDE traces.
+2. Discovers local bundles if local loading is enabled.
+3. Persists valid local bundles as JSON strings.
+4. Loads persisted bundles as TIDE traces.
 
 Load a specific trace:
 
@@ -90,16 +154,6 @@ Retrieve its serialisable trace:
 ```bash
 curl http://127.0.0.1:8000/traces/example.json
 ```
-
-## Storage behaviour
-
-TIDE-API stores bundle JSON in a configurable SQLite `bundles.db` database by default. Since v0.0.3, the default location is `data/bundles.db`; move an existing root-level `bundles.db` there if you wish to retain its contents.
-
-- Select PostgreSQL via `TIDEAPI_STORE_BACKEND=postgresql`. This uses a separate database; switching backends does not migrate existing bundles.
-- Existing databases are validated before use.
-- Bundle persistence rejects duplicates by default; replacement must be explicitly enabled.
-- Loaded traces are held in memory for the lifetime of the process.
-- Local bundle discovery is optional. When disabled, only persisted bundles are loaded.
 
 ## API
 
@@ -121,40 +175,30 @@ Query parameters without a shown default are required.
 
 See `/docs` for full request parameters, query types and response schemas.
 
-## Configuration
+### HTTP status codes
 
-Configuration is read from environment variables when the application starts. Copy `tideapi.env.template` to `tideapi.env` to configure the defaults, or set environment variables directly when running the API on the host. Changes require restarting the application.
-
-Docker Compose reads `tideapi.env` if present and overrides the bundle path, SQLite path and PostgreSQL hostname for the container.
-
-Set environment variables via:
-
-```bash
-# Linux
-export ENV_VAR=false
-
-# Windows PowerShell
-$Env:ENV_VAR='false'
-```
-
-| Variable | Default | Behaviour |
+| Status code | Meaning | Description |
 |---|---|---|
-| `TIDEAPI_STORE_BACKEND` | `sqlite3` | Persistence backend: `sqlite3` or `postgresql` |
-| `TIDEAPI_PSQL_HOST` | `127.0.0.1` | PostgreSQL hostname (`postgres` in Docker Compose) |
-| `TIDEAPI_PSQL_DB_PASSWORD` | — | PostgreSQL application role password (in `.env` or the environment) |
-| `TIDEAPI_BUNDLE_DIR` | `TIDE-API/bundles` | Directory containing local bundle files |
-| `TIDEAPI_SQLITE_DB_PATH` | `TIDE-API/data/bundles.db` | Full path of the SQLite database |
-| `TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING` | `true` | Include and persist local bundles while loading traces |
+| `200` | OK | Request completed successfully. |
+| `400` | Bad Request | Invalid bundle, identifier or supplied data. |
+| `404` | Not Found | Requested bundle, trace, reference, execution or actor could not be found. |
+| `405` | Method Not Allowed | HTTP method is not supported by the requested endpoint. |
+| `409` | Conflict | Bundle already exists and replacement was not enabled. |
+| `422` | Unprocessable Entity | Request parameters failed FastAPI validation. |
+| `500` | Internal Server Error | An internal application or persistence error occurred. |
 
-For example:
+Errors handled by TIDE-API's custom exception handlers return the following JSON structure:
 
-```bash
-# Linux
-export TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING=false
-
-# Windows PowerShell
-$Env:TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING='false'
+```json
+{
+    "result": {
+        "str": "Description of the error",
+        "error": "ExceptionType"
+    }
+}
 ```
+
+Errors generated directly by FastAPI may use a different response structure.
 
 ## Tests
 
@@ -163,16 +207,94 @@ python -m pip install ".[test]"
 python -m pytest -q
 ```
 
-PostgreSQL integration tests are opt-in. With the database running and `.env` configured, enable them and run:
+### PostgreSQL integration tests
+
+Use `docker compose up -d postgres` or an existing PostgreSQL instance provisioned with `tideapi_core/persistence/postgres/init.sql` (database `bundles`, role `tideapi`, port `5432`). Configure the host and application password as needed.
+
+**Unix (Bash):**
 
 ```bash
-# Linux
 export TIDEAPI_TEST_PSQL='1'
+```
 
-# Windows PowerShell
-$env:TIDEAPI_TEST_PSQL='1'
+**Windows (PowerShell):**
 
+```powershell
+$Env:TIDEAPI_TEST_PSQL='1'
+```
+
+```bash
 python -m pytest testing/test_psql_store.py -v
 ```
 
-Run these tests against a development database without concurrent external writers.
+Run against a development database without concurrent external writers.
+
+### Docker integration tests
+
+These tests manage their own Compose deployment and run against SQLite and PostgreSQL. Configure `.env` and `postgres.env` as described above. Stop any existing deployment using ports 8000 or 5432.
+
+**Unix (Bash):**
+
+```bash
+export TIDEAPI_TEST_DOCKER='1'
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$Env:TIDEAPI_TEST_DOCKER='1'
+```
+
+```bash
+python -m pytest testing/test_docker.py -vv -s
+```
+
+Both integration suites are skipped by default. Run them separately to avoid port conflicts.
+
+## Quick configuration reference
+
+All settings at a glance. These are the defaults unless otherwise noted.
+
+### Unix (Bash)
+
+```bash
+# PERSISTENCE
+export TIDEAPI_STORE_BACKEND="sqlite3"
+export TIDEAPI_PSQL_HOST="127.0.0.1"
+# TIDEAPI_PSQL_DB_PASSWORD has no default
+# TIDEAPI_SQLITE_DB_PATH defaults to TIDE-API/data/bundles.db
+
+# BUNDLE LOADING
+# TIDEAPI_BUNDLE_DIR defaults to TIDE-API/bundles
+export TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING="true"
+
+# DOCKER COMPOSE
+export TIDEAPI_HOST_BUNDLE_DIR="./bundles"
+export TIDEAPI_HOST_DATA_DIR="./data"
+
+# INTEGRATION TESTS
+export TIDEAPI_TEST_PSQL="0"
+export TIDEAPI_TEST_DOCKER="0"
+```
+
+### Windows (PowerShell)
+
+```powershell
+# PERSISTENCE
+$Env:TIDEAPI_STORE_BACKEND = "sqlite3"
+$Env:TIDEAPI_PSQL_HOST = "127.0.0.1"
+# TIDEAPI_PSQL_DB_PASSWORD has no default
+# TIDEAPI_SQLITE_DB_PATH defaults to TIDE-API/data/bundles.db
+
+# BUNDLE LOADING
+# TIDEAPI_BUNDLE_DIR defaults to TIDE-API/bundles
+$Env:TIDEAPI_INCLUDE_BUNDLE_DIR_WHEN_LOADING = "true"
+
+# DOCKER COMPOSE
+$Env:TIDEAPI_HOST_BUNDLE_DIR = "./bundles"
+$Env:TIDEAPI_HOST_DATA_DIR = "./data"
+
+# INTEGRATION TESTS
+$Env:TIDEAPI_TEST_PSQL = "0"
+$Env:TIDEAPI_TEST_DOCKER = "0"
+```

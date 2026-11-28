@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.6 (pre-alpha)
+
+Testing:
+- Added opt-in Docker tests for SQLite and PostgreSQL, with dedicated CI.
+- Added HTTP status codes to `README.md`.
+
 ## v0.0.5 (pre-alpha)
 
 - Added GitHub Actions CI.

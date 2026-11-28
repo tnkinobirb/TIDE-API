@@ -65,7 +65,6 @@ class TestLifespan:
             with self.init_lifespan(m, dir_to_ignore, include_dir=False) as client:
                 assert client.app.state.init == self.expect_init_state_result(['example.json'], [])
 
-
         # TEST ALREADY REGISTERED PLUS INVALID FROM STORE AND DIR
         with monkeypatch.context() as m:
             m.setattr(request_handlers, 'TRACES', {'example.json': tide_bundle})

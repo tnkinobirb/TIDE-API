@@ -83,7 +83,6 @@ class TestStoreInit:
             after = list(conn.execute("SELECT * FROM bundles"))
             assert before == after
 
-
     def test_APIStore_init_denies_preexisting_invalid_store(self, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: TempPathFactory) -> None:
         # Test empty database
         empty_path = tmp_path_factory.mktemp("empty_path")

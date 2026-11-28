@@ -22,7 +22,6 @@ def lock_is_held(lock: Lock | RLock) -> bool:
         return False
     return True
 
-
 class ObservableLock:
     def __init__(self, original_lock: Lock | RLock, attempting: Event, acquired: Event, released_event: Event, continue_event: Event | None = None, contended: Event | None = None) -> None:
         self.original_lock = original_lock
@@ -341,7 +340,6 @@ class TestFunctionLocks:
             assert a_acquired.wait(timeout=5)
 
             monkeypatch.setattr(lock_owner, lock_attribute, ObservableLock(lock, b_attempting, b_acquired, b_released, contended=b_contended))
-
 
             b = threadpool.submit(func, *args, **kwargs)
 

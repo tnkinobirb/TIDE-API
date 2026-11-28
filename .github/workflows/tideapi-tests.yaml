@@ -35,7 +35,7 @@ jobs:
           docker compose up -d --wait --wait-timeout 120 postgres
 
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore=testing/test_docker.py
 
       - name: Stop PostgreSQL
         if: always()
