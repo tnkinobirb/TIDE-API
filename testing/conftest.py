@@ -39,9 +39,9 @@ def handle_val_exc(request: Request, exc: ValueError) -> JSONResponse:
 
 # STORAGE | DIRECTORY FIXTURES
 @pytest.fixture(autouse=True)
-def default_test_store_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Keep existing API tests isolated from the configured PostgreSQL backend.'''
+def default_test_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(request_handlers, 'STORE_BACKEND', 'sqlite3')
+    monkeypatch.setattr(request_handlers, 'INCLUDE_BUNDLE_DIR_WHEN_LOADING', True)
 
 @pytest.fixture
 def api_db(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> TIDEAPIStore:

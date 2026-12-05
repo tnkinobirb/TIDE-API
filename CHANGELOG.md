@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.7 (pre-alpha)
+
+Testing:
+- Fix tests env var setup.
+
 ## v0.0.6 (pre-alpha)
 
 Testing:
