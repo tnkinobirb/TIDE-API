@@ -14,7 +14,7 @@ services:
       - path: tideapi.env
         required: false
     environment:
-      TIDEAPI_PSQL_HOST: postgres
+      TIDEAPI_PSQL_HOST: ${TIDEAPI_PSQL_HOST:-postgres}
       TIDEAPI_BUNDLE_DIR: /app/bundles
       TIDEAPI_STORE_BACKEND: ${TIDEAPI_STORE_BACKEND:-sqlite3}
       TIDEAPI_SQLITE_DB_PATH: /app/data/bundles.db

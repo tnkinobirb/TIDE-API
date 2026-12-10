@@ -62,14 +62,18 @@ Where should your TIDE bundles be stored?
 | `TIDEAPI_STORE_BACKEND` | `sqlite3` | Persistence backend (`sqlite3` or `postgresql`) |
 | `TIDEAPI_SQLITE_DB_PATH` | `TIDE-API/data/bundles.db` | SQLite database path |
 | `TIDEAPI_PSQL_HOST` | `127.0.0.1` | PostgreSQL hostname |
+| `TIDEAPI_PSQL_PORT` | `5432` | PostgreSQL port |
+| `TIDEAPI_PSQL_DB_NAME` | `bundles` | PostgreSQL database name |
+| `TIDEAPI_PSQL_USER` | `tideapi` | PostgreSQL application role |
 | `TIDEAPI_PSQL_DB_PASSWORD` | Unset | PostgreSQL application role password |
+| `TIDEAPI_PSQL_SSLMODE` | libpq default | PostgreSQL TLS mode |
+| `TIDEAPI_PSQL_SSLROOTCERT` | libpq default | Trusted CA file path (inside the API container when using Compose) |
 
 TIDE-API stores bundles as JSON strings in SQLite by default. Set `TIDEAPI_STORE_BACKEND=postgresql` to use `TIDEPSQLStore`.
 
-PostgreSQL can be provisioned through Docker Compose or an existing instance. Configure the application password in `.env` or your environment.
+Use the bundled Docker Compose setup or connect to an existing PostgreSQL database with a provisioned `tide.bundles` table. Configure the application password in `.env` or your environment.
 
 Note:
-- Since v0.0.3, SQLite defaults to `data/bundles.db`. Move an existing root-level `bundles.db` there to retain its contents.
 - Switching backends does not migrate existing bundles.
 - Existing databases are validated before use.
 - Duplicate bundle registrations are rejected unless replacement is explicitly enabled.
@@ -105,7 +109,9 @@ The default backend is SQLite. To use PostgreSQL, set `TIDEAPI_STORE_BACKEND=pos
 docker compose up --build
 ```
 
-Compose reads `tideapi.env` if present. It overrides the container bundle path, SQLite path and PostgreSQL hostname (`postgres`). Set the backend, local bundle loading and mount overrides in your shell or Compose's `.env` file.
+Compose reads `tideapi.env` if present. The PostgreSQL hostname defaults to `postgres`; set `TIDEAPI_PSQL_HOST` in your shell or Compose's `.env` file to override it. Set the backend, local bundle loading and mount overrides there too.
+
+For an existing PostgreSQL server, use `docker compose up --build --no-deps tideapi` to skip the local PostgreSQL service. Pass `--env-file .env --env-file tideapi.env` before `up` if you keep the host and backend settings in `tideapi.env`.
 
 | Setting | Default | Purpose |
 |---|---|---|
@@ -209,7 +215,7 @@ python -m pytest -q
 
 ### PostgreSQL integration tests
 
-Use `docker compose up -d postgres` or an existing PostgreSQL instance provisioned with `tideapi_core/persistence/postgres/init.sql` (database `bundles`, role `tideapi`, port `5432`). Configure the host and application password as needed.
+Use `docker compose up -d postgres` or an existing PostgreSQL instance provisioned with `tideapi_core/persistence/postgres/init.sql` (database `bundles`, role `tideapi`, port `5432`). Configure the connection using the persistence settings above.
 
 **Unix (Bash):**
 
@@ -253,7 +259,7 @@ Both integration suites are skipped by default. Run them separately to avoid por
 
 ## Quick configuration reference
 
-All settings at a glance. These are the defaults unless otherwise noted.
+Common settings at a glance. These are the defaults unless otherwise noted.
 
 ### Unix (Bash)
 

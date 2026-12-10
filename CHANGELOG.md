@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.8 (pre-alpha)
+
+Persistence:
+- Make PostgreSQL connection settings configurable.
+
 ## v0.0.7 (pre-alpha)
 
 Testing:

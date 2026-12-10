@@ -33,7 +33,7 @@ from tideapi_core.exceptions import (
 class TIDEPSQLStore:
     '''
     TIDE-API POSTGRESQL PERSISTENCE INTERFACE
-        Connects to a PostgreSQL `bundles` database.
+        Connects to a PostgreSQL database containing `tide.bundles`.
         Provides CRUD operations over persisted TIDE objects supported by TIDE-API.
 
         SUPPORTED TIDE OBJECTS:
@@ -43,11 +43,21 @@ class TIDEPSQLStore:
         load_dotenv()
 
         self.pool = ConnectionPool(
-            conninfo="port=5432 dbname=bundles user=tideapi",
             kwargs={
                 "host": PSQL_HOST,
+                "port": os.getenv("TIDEAPI_PSQL_PORT", "5432"),
+                "dbname": os.getenv("TIDEAPI_PSQL_DB_NAME", "bundles"),
+                "user": os.getenv("TIDEAPI_PSQL_USER", "tideapi"),
                 "password": os.environ["TIDEAPI_PSQL_DB_PASSWORD"],
                 "connect_timeout": 5,
+                **{
+                    option: os.environ[name]
+                    for option, name in (
+                        ("sslmode", "TIDEAPI_PSQL_SSLMODE"),
+                        ("sslrootcert", "TIDEAPI_PSQL_SSLROOTCERT"),
+                    )
+                    if name in os.environ
+                },
             },
             min_size=1,
             max_size=10,
@@ -160,52 +170,23 @@ class TIDEPSQLStore:
         '''Assert the expected configuration of the PostgreSQL bundle store'''
         def require(condition: bool, message: str) -> None:
             if not condition:
-                raise ValueError(message)
+                raise InvalidAPIStoreConfigurationError(message)
 
-        cols = []
         try:
             cursor = self.get_cursor(conn)
-
-            cursor.execute("SELECT current_database()")
-            require(cursor.fetchone()[0] == 'bundles', "Database name must be bundles")
+            cursor.execute("SELECT bundle_name, bundle FROM tide.bundles LIMIT 0")
 
             cursor.execute(
-                "SELECT c.relname, c.relkind "
-                "FROM pg_catalog.pg_class AS c "
-                "JOIN pg_catalog.pg_namespace AS n "
-                "ON n.oid = c.relnamespace "
-                "WHERE n.nspname = 'tide' "
-                "AND c.relkind IN ('r', 'p', 'f')"
-            )
-            tables = cursor.fetchall()
-
-            require(len(tables) == 1, f"len(tables) {len(tables)} == 1")
-            require(tables[0] == ('bundles', 'r'), "Expected bundles table")
-
-            cursor.execute("SELECT * FROM tide.bundles LIMIT 0")
-            cols = [col[0] for col in cursor.description]
-
-            require(len(cols) == 2, "len(cols) == 2")
-            require(cols[0] == "bundle_name", 'cols[0] == "bundle_name"')
-            require(cols[1] == "bundle", 'cols[1] == "bundle"')
-
-            expected_cols = [
-                (1, 'bundle_name', 'text', 'NO', None, None),
-                (2, 'bundle', 'text', 'NO', None, None)
-            ]
-
-            cursor.execute(
-                "SELECT ordinal_position, column_name, data_type, "
-                "is_nullable, column_default, domain_name "
+                "SELECT column_name, data_type, is_nullable, domain_name, is_generated "
                 "FROM information_schema.columns "
-                "WHERE table_schema = 'tide' "
-                "AND table_name = 'bundles' "
-                "ORDER BY ordinal_position"
+                "WHERE table_schema = 'tide' AND table_name = 'bundles'"
             )
-            cols = cursor.fetchall()
-
-            require(len(cols) == len(expected_cols), "Column length mismatch")
-            require(cols == expected_cols, f"Column mismatch: {cols}")
+            cols = set(cursor.fetchall())
+            for name in ("bundle_name", "bundle"):
+                require(
+                    (name, "text", "NO", None, "NEVER") in cols,
+                    f"tide.bundles.{name} must be a writable TEXT NOT NULL column.",
+                )
 
             cursor.execute(
                 "SELECT a.attname "
@@ -214,23 +195,15 @@ class TIDEPSQLStore:
                 "ON a.attrelid = c.conrelid "
                 "AND a.attnum = ANY(c.conkey) "
                 "WHERE c.conrelid = 'tide.bundles'::regclass "
-                "AND c.contype = 'p'"
+                "AND c.contype = 'p' AND NOT c.condeferrable"
             )
-            primary_key = cursor.fetchall()
-
             require(
-                primary_key == [('bundle_name',)],
-                f"Primary key mismatch: {primary_key}"
+                cursor.fetchall() == [("bundle_name",)],
+                "tide.bundles must have a non-deferrable primary key on bundle_name.",
             )
-
-        except Exception as e:
+        except psycopg.Error as e:
             raise InvalidAPIStoreConfigurationError(
-                "PostgreSQL bundle store configuration is invalid. \n"
-                "Expects a store with a `bundles` table containing "
-                "`bundle_name` and `bundle` cols ONLY! \n"
-                "This error is used to avoid accidental data corruption \n"
-                f"e = {type(e).__name__} {str(e)}"
-                + (f". \n cols = {cols}." if cols else ".")
+                f"Cannot validate tide.bundles: {e.diag.message_primary or str(e)}"
             ) from e
 
 class TIDEAPIStore:
